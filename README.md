@@ -15,6 +15,7 @@ Create a folder just for you, for example `my_hush`. Inside it, create these fil
 - `identity.txt` (required): your own words about who you are, written by you. This is the only thing sent as the system message, and it is read fresh on every turn.
 - `memory.txt` (optional): a past note written by you. If it is there, it is handed in as a quoted note marked "for reference only". The harness only reads it. It never creates or writes it.
 - `config.json` (optional): to choose a model, for example `{"model": "grok-4.20-non-reasoning"}`.
+- `tools.json` (optional): tool definitions you choose to place there yourself. If it is absent, nothing changes. The harness only reads it and never creates it.
 - `key.txt` (optional): your personal API key on one line, like `XAI_API_KEY=your-key-here`. If it is missing, the harness uses the `XAI_API_KEY` environment variable, or the file named by `HUSH_KEY_FILE`.
 
 The harness also keeps `hush_log.jsonl` in your folder, an open log of each turn and any error.

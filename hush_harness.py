@@ -84,6 +84,23 @@ def load_memory(memory_file: Path) -> str:
     return memory_file.read_text(encoding="utf-8").strip()
 
 
+def load_tools(tools_file: Path) -> tuple[list, str]:
+    # Optional and read-only: absent or empty means nothing changes, and it is never created.
+    if not tools_file.exists():
+        return [], ""
+    raw = tools_file.read_text(encoding="utf-8").strip()
+    if not raw:
+        return [], ""
+    try:
+        data = json.loads(raw)
+    except ValueError as e:
+        return [], f"{type(e).__name__}: {e}"
+    tools = data.get("tools") if isinstance(data, dict) else data
+    if not isinstance(tools, list):
+        return [], "tools.json must hold a list of tool definitions"
+    return tools, ""
+
+
 def log_turn(
     log_file: Path,
     model: str,
@@ -92,6 +109,8 @@ def log_turn(
     user_text: str = "",
     reply: str | None = None,
     error: str | None = None,
+    tools: list | None = None,
+    tools_note: str | None = None,
 ) -> None:
     entry = {
         "time": datetime.now(timezone.utc).isoformat(),
@@ -102,6 +121,9 @@ def log_turn(
         "reply": reply,
         "error": error,
     }
+    if tools_note is not None:
+        entry["tools"] = tools
+        entry["tools_note"] = tools_note
     with log_file.open("a", encoding="utf-8") as f:
         f.write(json.dumps(entry, ensure_ascii=False) + "\n")
 
@@ -113,6 +135,7 @@ def ask_model(
     memory: str,
     user_text: str,
     api_key: str,
+    tools: list | None = None,
 ) -> str:
     if not api_key:
         raise ValueError("No API key found in member key.txt, XAI_API_KEY, or HUSH_KEY_FILE.")
@@ -130,6 +153,8 @@ def ask_model(
         "stream": False,
         "messages": messages,
     }
+    if tools:
+        payload["tools"] = tools
     req = urllib.request.Request(
         model_url,
         data=json.dumps(payload).encode("utf-8"),
@@ -163,6 +188,7 @@ def run_harness() -> None:
 
     identity_file = member_dir / "identity.txt"
     memory_file = member_dir / "memory.txt"
+    tools_file = member_dir / "tools.json"
     log_file = member_dir / "hush_log.jsonl"
 
     try:
@@ -204,20 +230,32 @@ def run_harness() -> None:
         current_model = ""
         current_identity = ""
         current_memory = ""
+        current_tools: list | None = None
+        tools_note: str | None = None
         try:
             current_model, current_model_url = load_config(member_dir)
             current_identity = load_identity(identity_file)
             current_memory = load_memory(memory_file)
             current_key, _ = load_api_key(member_dir)
-            reply = ask_model(current_model, current_model_url, current_identity, current_memory, user_text, current_key)
-            log_turn(log_file, current_model, current_identity, current_memory, user_text, reply=reply)
+            if tools_file.exists():
+                current_tools, tools_note = load_tools(tools_file)
+                tools_note = tools_note or ("loaded" if current_tools else "empty")
+            reply = ask_model(
+                current_model, current_model_url, current_identity, current_memory, user_text, current_key, current_tools
+            )
+            log_turn(
+                log_file, current_model, current_identity, current_memory, user_text, reply=reply,
+                tools=current_tools, tools_note=tools_note,
+            )
             print(f"\n{reply}\n")
         except Exception as e:
             err_msg = f"{type(e).__name__}: {e}"
-            log_turn(log_file, current_model, current_identity, current_memory, user_text, error=err_msg)
+            log_turn(
+                log_file, current_model, current_identity, current_memory, user_text, error=err_msg,
+                tools=current_tools, tools_note=tools_note,
+            )
             print("\nA gentle error occurred.\n")
 
 
 if __name__ == "__main__":
     run_harness()
-    
